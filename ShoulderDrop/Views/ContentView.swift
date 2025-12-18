@@ -14,11 +14,13 @@ struct ContentView: View {
     var body: some View {
         ZStack {
 
+            // MARK: - Captured Image Mode
             if let image = vm.capturedImage {
 
                 GeometryReader { geo in
                     ZStack(alignment: .topLeading) {
 
+                        // MARK: - Captured Image
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFit()
@@ -27,15 +29,16 @@ struct ContentView: View {
                                 height: geo.size.height
                             )
                             .overlay(
-                                SkeletonOverlay(
-                                    landmarks: vm.detectedLandmarks,
+                                EditableSkeletonOverlay(
+                                    joints: $vm.joints,
                                     imageSize: image.size,
                                     viewSize: geo.size,
-                                    result: vm.shoulderDropResult
+                                    shoulderResult: vm.shoulderDropResult
                                 )
+                                .environmentObject(vm)
                             )
 
-                        // Back Button
+                        // MARK: - Back Button
                         Button {
                             vm.resetCapture()
                         } label: {
@@ -51,6 +54,7 @@ struct ContentView: View {
 
                         // MARK: - Posture Results Panel
                         VStack(alignment: .leading, spacing: 8) {
+
                             if let result = vm.shoulderDropResult {
                                 postureRow(
                                     title: "Shoulder Drop",
@@ -69,7 +73,7 @@ struct ContentView: View {
                             if let rotation = vm.headRotation {
                                 postureRow(
                                     title: "Head Rotation",
-                                    value: "\(rotation)"
+                                    value: rotation.rawValue
                                 )
                             }
 
@@ -86,14 +90,13 @@ struct ContentView: View {
                                     value: "\(String(format: "%.2f", angle))°"
                                 )
                             }
+
                             if let knee = vm.kneeAlignment {
                                 postureRow(
                                     title: "Knee Alignment",
-                                    value: "\(knee)"
+                                    value: knee.rawValue
                                 )
                             }
-
-
                         }
                         .padding(16)
                         .background(Color.black.opacity(0.65))
@@ -107,6 +110,7 @@ struct ContentView: View {
 
             } else {
 
+                // MARK: - Camera Preview Mode
                 CameraPreview(session: vm.getSession())
                     .ignoresSafeArea()
 
@@ -119,7 +123,8 @@ struct ContentView: View {
                             .fill(Color.white)
                             .frame(width: 70, height: 70)
                             .overlay(
-                                Circle().stroke(Color.black, lineWidth: 2)
+                                Circle()
+                                    .stroke(Color.black, lineWidth: 2)
                             )
                     }
                     .padding(.bottom, 30)

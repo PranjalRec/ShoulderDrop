@@ -1,14 +1,11 @@
-//
-//  ShoulderDropAnalyzer.swift
-//  ShoulderDrop
-//
-//  Created by Akash Yadav on 17/12/25.
-//
+    //
+    //  ShoulderDropAnalyzer.swift
+    //  ShoulderDrop
+    //
+    //  Created by Akash Yadav on 17/12/25.
+    //
 
-import MLKitPoseDetection
 import CoreGraphics
-import MLKitVision
-
 
 enum ShoulderDropSeverity: String {
     case normal = "Normal"
@@ -17,45 +14,35 @@ enum ShoulderDropSeverity: String {
 }
 
 struct ShoulderDropResult {
-    let angle: Double        // deviation from horizontal
+    let angle: Double
     let severity: ShoulderDropSeverity
 }
 
 enum ShoulderDropAnalyzer {
 
     static func analyze(
-        landmarks: [PoseLandmarkType: PoseLandmark]
+        points: [JointPoint.JointType: CGPoint]
     ) -> ShoulderDropResult? {
 
         guard
-            let left = landmarks[.leftShoulder],
-            let right = landmarks[.rightShoulder]
+            let left = points[.leftShoulder],
+            let right = points[.rightShoulder]
         else { return nil }
 
-        // x and y between shoulders
-        let dx = Double(right.position.x - left.position.x)
-        let dy = Double(right.position.y - left.position.y)
+        let dx = Double(right.x - left.x)
+        let dy = Double(right.y - left.y)
 
-        // Raw angle of shoulder line
         let rawAngle = atan2(dy, dx) * 180 / .pi
+        let angle = abs(90 - abs(rawAngle))   
 
-        // Normalize  deviation from horizontal (0 degree is perfect)
-        let deviation = abs(rawAngle)
-
-        // Severity classification (clinically reasonable thresholds)
         let severity: ShoulderDropSeverity
-        switch deviation {
-        case 0...2:
-            severity = .normal
-        case 2...6:
-            severity = .mild
-        default:
-            severity = .severe
+        switch angle {
+        case 0...2: severity = .normal
+        case 2...6: severity = .mild
+        default: severity = .severe
         }
 
-        return ShoulderDropResult(
-            angle: deviation,
-            severity: severity
-        )
+        return ShoulderDropResult(angle: angle, severity: severity)
     }
+
 }

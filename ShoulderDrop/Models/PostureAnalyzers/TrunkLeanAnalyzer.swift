@@ -5,29 +5,43 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
-import MLKitPoseDetection
-import MLKitVision
+//
+//  TrunkLeanAnalyzer.swift
+//  ShoulderDrop
+//
+
+import CoreGraphics
 
 enum TrunkLeanAnalyzer {
 
+    // Returns trunk lean angle in degrees (0 Degree = upright)
     static func analyze(
-        landmarks: [PoseLandmarkType: PoseLandmark]
+        points: [JointPoint.JointType: CGPoint]
     ) -> Double? {
 
         guard
-            let ls = landmarks[.leftShoulder],
-            let rs = landmarks[.rightShoulder],
-            let lh = landmarks[.leftHip],
-            let rh = landmarks[.rightHip]
+            let ls = points[.leftShoulder],
+            let rs = points[.rightShoulder],
+            let lh = points[.leftHip],
+            let rh = points[.rightHip]
         else { return nil }
 
-        let shoulderMidX = (ls.position.x + rs.position.x) / 2
-        let hipMidX = (lh.position.x + rh.position.x) / 2
+        let shoulderMid = CGPoint(
+            x: (ls.x + rs.x) / 2,
+            y: (ls.y + rs.y) / 2
+        )
 
-        let dx = Double(shoulderMidX - hipMidX)
-        let dy = Double(rs.position.y - rh.position.y)
+        let hipMid = CGPoint(
+            x: (lh.x + rh.x) / 2,
+            y: (lh.y + rh.y) / 2
+        )
 
-        let angle = abs(atan2(dx, dy) * 180 / .pi)
+        let dx = Double(shoulderMid.x - hipMid.x)
+        let dy = Double(hipMid.y - shoulderMid.y)
+
+        let rawAngle = atan2(dx, dy) * 180 / .pi
+        let angle = abs(rawAngle)             //  vertical-referenced
+
         return angle
     }
 }

@@ -5,23 +5,31 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
-import MLKitPoseDetection
-import MLKitVision
+//
+//  PelvicTiltAnalyzer.swift
+//  ShoulderDrop
+//
+
+import CoreGraphics
 
 enum PelvicTiltAnalyzer {
 
+    // Returns pelvic tilt angle in degrees (0 degree = level pelvis)
     static func analyze(
-        landmarks: [PoseLandmarkType: PoseLandmark]
+        points: [JointPoint.JointType: CGPoint]
     ) -> Double? {
 
         guard
-            let left = landmarks[.leftHip],
-            let right = landmarks[.rightHip]
+            let left = points[.leftHip],
+            let right = points[.rightHip]
         else { return nil }
 
-        let dx = Double(right.position.x - left.position.x)
-        let dy = Double(right.position.y - left.position.y)
+        let dx = Double(right.x - left.x)
+        let dy = Double(right.y - left.y)
 
-        return abs(atan2(dy, dx) * 180 / .pi)
+        let rawAngle = atan2(dy, dx) * 180 / .pi
+        let angle = abs(90 - abs(rawAngle))
+
+        return angle
     }
 }
