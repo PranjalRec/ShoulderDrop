@@ -48,3 +48,13 @@ enum KneeAlignmentAnalyzer {
         }
     }
 }
+
+extension KneeAlignmentAnalyzer {
+    static func analyzePosterior(
+        hip: CGPoint,
+        knee: CGPoint,
+        ankle: CGPoint
+    ) -> KneeAlignment {
+        analyze(hip: hip, knee: knee, ankle: ankle)
+    }
+}

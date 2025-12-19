@@ -5,29 +5,29 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
+
 import Foundation
 import AVFoundation
 import UIKit
 import MLKitPoseDetection
-import MLKitVision
 import Combine
+import MLKitVision
 
 @MainActor
 final class CameraViewModel: ObservableObject {
 
-    // MARK: - Services
-    private let cameraManager = CameraManager()
-    private let poseDetector = PoseDetectionModel()
+    // MARK: - View Orientation (Front / Back)
+    enum ViewOrientation: String {
+        case anterior   // Front view
+        case posterior  // Back view
+    }
 
-    private var cancellables = Set<AnyCancellable>()
+    // MARK: - Published State (UI Reactive)
+    @Published var orientation: ViewOrientation = .anterior       // Current selected view
+    @Published var capturedImage: UIImage?                        // Photo to analyze
+    @Published var joints: [JointPoint] = []                      // Editable joints
 
-    // MARK: - Image
-    @Published var capturedImage: UIImage?
-
-    // MARK: - Editable Skeleton (SOURCE OF TRUTH)
-    @Published var joints: [JointPoint] = []
-
-    // MARK: - Analysis Results
+    // MARK: - Published Analysis Results
     @Published var shoulderDropResult: ShoulderDropResult?
     @Published var headTiltAngle: Double?
     @Published var headRotation: HeadRotationDirection?
@@ -35,12 +35,18 @@ final class CameraViewModel: ObservableObject {
     @Published var pelvicTiltAngle: Double?
     @Published var kneeAlignment: KneeAlignment?
 
+    // MARK: - Private Services
+    private let cameraManager = CameraManager()
+    private let poseDetector = PoseDetectionModel()
+    private var cancellables = Set<AnyCancellable>()
+
     // MARK: - Init
     init() {
         cameraManager.delegate = self
         cameraManager.configure()
 
-        // CRITICAL: Observe joint mutations
+        // MARK: (CRITICAL)
+        // Recalculate results whenever user moves a joint
         $joints
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -55,7 +61,7 @@ final class CameraViewModel: ObservableObject {
     func getSession() -> AVCaptureSession { cameraManager.getSession() }
     func takePhoto() { cameraManager.takePhoto() }
 
-    // MARK: - Reset
+    // MARK: - Reset (When pressing BACK Arrow)
     func resetCapture() {
         capturedImage = nil
         joints = []
@@ -67,11 +73,15 @@ final class CameraViewModel: ObservableObject {
         kneeAlignment = nil
     }
 
-    // MARK: - MLKit = App Joint Mapping
-    private func mapMLKitType(
-        _ type: PoseLandmarkType
-    ) -> JointPoint.JointType? {
+    // MARK: - View Orientation Switch
+    // IMPORTANT: Do not reset analysis when switching.
+    func switchOrientation(to new: ViewOrientation) {
+        orientation = new
+        // No resets here. Switching Front ↔ Back should NOT remove results.
+    }
 
+    // MARK: - MLKit Landmark → JointType Mapping
+    private func mapMLKitType(_ type: PoseLandmarkType) -> JointPoint.JointType? {
         switch type {
         case .nose: return .nose
         case .leftEar: return .leftEar
@@ -88,62 +98,62 @@ final class CameraViewModel: ObservableObject {
         case .rightKnee: return .rightKnee
         case .leftAnkle: return .leftAnkle
         case .rightAnkle: return .rightAnkle
-        default: return nil
+        default:
+            return nil
         }
     }
 
-    // MARK: - Recalculate posture
+    // MARK: - Recalculate Posture (When joints update)
     private func recalculatePosture() {
 
         guard !joints.isEmpty else { return }
 
-        let map = Dictionary(
-            uniqueKeysWithValues: joints.map { ($0.type, $0.point) }
-        )
+        // Map normalized joint positions
+        let map = Dictionary(uniqueKeysWithValues: joints.map { ($0.type, $0.point) })
 
-        shoulderDropResult =
-            ShoulderDropAnalyzer.analyze(points: map)
+        // Always computed metrics (front + back)
+        shoulderDropResult = ShoulderDropAnalyzer.analyze(points: map)
+        trunkLeanAngle = TrunkLeanAnalyzer.analyze(points: map)
+        pelvicTiltAngle = PelvicTiltAnalyzer.analyze(points: map)
 
-        headTiltAngle =
-            HeadTiltAnalyzer.analyze(points: map)
-
-        headRotation =
-            HeadRotationAnalyzer.analyze(points: map)
-
-        trunkLeanAngle =
-            TrunkLeanAnalyzer.analyze(points: map)
-
-        pelvicTiltAngle =
-            PelvicTiltAnalyzer.analyze(points: map)
-
+        // Knee alignment (left side only)
         if let hip = map[.leftHip],
            let knee = map[.leftKnee],
            let ankle = map[.leftAnkle] {
 
-            kneeAlignment =
-                KneeAlignmentAnalyzer.analyze(
-                    hip: hip,
-                    knee: knee,
-                    ankle: ankle
-                )
+            kneeAlignment = KneeAlignmentAnalyzer.analyze(
+                hip: hip,
+                knee: knee,
+                ankle: ankle
+            )
+        }
+
+        // MARK: - Show these ONLY in anterior view
+        if orientation == .anterior {
+            headTiltAngle = HeadTiltAnalyzer.analyze(points: map)
+            headRotation = HeadRotationAnalyzer.analyze(points: map)
+        } else {
+            headTiltAngle = nil
+            headRotation = nil
         }
     }
 }
 
-// MARK: - Camera Delegate
+
+// MARK: - CameraManagerDelegate
 extension CameraViewModel: CameraManagerDelegate {
 
+    // MARK: - Handle Captured Photo
     func didCapturePhoto(_ image: UIImage) {
 
         let normalizedImage = image.normalizedUpOrientation()
-        capturedImage = normalizedImage
+        self.capturedImage = normalizedImage
 
+        // Run MLKit pose detection
         poseDetector.detectPose(from: normalizedImage) { landmarks in
 
             self.joints = landmarks.compactMap { key, value in
-                guard let jointType = self.mapMLKitType(key) else {
-                    return nil
-                }
+                guard let jointType = self.mapMLKitType(key) else { return nil }
 
                 return JointPoint(
                     type: jointType,

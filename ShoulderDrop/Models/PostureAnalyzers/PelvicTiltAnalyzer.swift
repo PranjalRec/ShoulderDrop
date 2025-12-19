@@ -33,3 +33,25 @@ enum PelvicTiltAnalyzer {
         return angle
     }
 }
+
+extension PelvicTiltAnalyzer {
+
+    static func analyzePosterior(
+        points: [JointPoint.JointType: CGPoint]
+    ) -> Double? {
+
+        guard
+            let left = points[.leftHip],
+            let right = points[.rightHip]
+        else { return nil }
+
+        let dx = Double(right.x - left.x)
+        let dy = Double(right.y - left.y)
+
+        var rawAngle = atan2(dy, dx) * 180 / .pi
+        rawAngle = abs(rawAngle)
+
+        return rawAngle > 90 ? 180 - rawAngle : rawAngle
+    }
+}
+

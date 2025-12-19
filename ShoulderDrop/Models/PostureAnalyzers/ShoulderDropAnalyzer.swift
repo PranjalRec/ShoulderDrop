@@ -52,3 +52,32 @@ enum ShoulderDropAnalyzer {
         return ShoulderDropResult(angle: angle, severity: severity)
     }
 }
+
+extension ShoulderDropAnalyzer {
+
+    static func analyzePosterior(
+        points: [JointPoint.JointType: CGPoint]
+    ) -> ShoulderDropResult? {
+
+        guard
+            let left = points[.leftShoulder],
+            let right = points[.rightShoulder]
+        else { return nil }
+
+        let dx = Double(right.x - left.x)
+        let dy = Double(right.y - left.y)
+
+        var rawAngle = atan2(dy, dx) * 180 / .pi
+        rawAngle = abs(rawAngle)
+
+        let angle = rawAngle > 90 ? 180 - rawAngle : rawAngle
+
+        // Severity identical to anterior for now
+        let severity: ShoulderDropSeverity =
+            angle < 2 ? .normal :
+            angle < 6 ? .mild :
+            .severe
+
+        return ShoulderDropResult(angle: angle, severity: severity)
+    }
+}

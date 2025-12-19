@@ -41,3 +41,12 @@ enum TrunkLeanAnalyzer {
         return angle
     }
 }
+
+extension TrunkLeanAnalyzer {
+    static func analyzePosterior(
+        points: [JointPoint.JointType: CGPoint]
+    ) -> Double? {
+
+        return analyze(points: points)   // Same logic
+    }
+}

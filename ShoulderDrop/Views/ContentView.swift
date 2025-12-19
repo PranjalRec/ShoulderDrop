@@ -14,20 +14,17 @@ struct ContentView: View {
     var body: some View {
         ZStack {
 
-            // MARK: - Captured Image Mode
+            // MARK: - IMAGE CAPTURED STATE
             if let image = vm.capturedImage {
 
                 GeometryReader { geo in
-                    ZStack(alignment: .topLeading) {
+                    ZStack {
 
-                        // MARK: - Captured Image
+                        // MARK: - Display Captured Image
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFit()
-                            .frame(
-                                width: geo.size.width,
-                                height: geo.size.height
-                            )
+                            .frame(width: geo.size.width, height: geo.size.height)
                             .overlay(
                                 EditableSkeletonOverlay(
                                     joints: $vm.joints,
@@ -35,97 +32,66 @@ struct ContentView: View {
                                     viewSize: geo.size,
                                     shoulderResult: vm.shoulderDropResult
                                 )
-                                .environmentObject(vm)
                             )
 
-                        // MARK: - Back Button
-                        Button {
-                            vm.resetCapture()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.title2)
-                                .foregroundColor(.white)
-                                .padding(12)
-                                .background(Color.black.opacity(0.6))
-                                .clipShape(Circle())
+                        // MARK: - TOP BAR (Back button + View Picker)
+                        VStack(spacing: 12) {
+
+                            // BACK BUTTON
+                            HStack {
+                                Button {
+                                    vm.resetCapture()
+                                } label: {
+                                    Image(systemName: "chevron.left")
+                                        .font(.title3)
+                                        .foregroundColor(.white)
+                                        .padding()
+                                        .background(Color.black.opacity(0.6))
+                                        .clipShape(Circle())
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal)
+
+                            // VIEW PICKER (Front / Back)
+                            Picker("View", selection: Binding(
+                                get: { vm.orientation },
+                                set: { vm.switchOrientation(to: $0) }
+                            )) {
+                                Text("Front View").tag(CameraViewModel.ViewOrientation.anterior)
+                                Text("Back View").tag(CameraViewModel.ViewOrientation.posterior)
+                            }
+                            .pickerStyle(.segmented)
+                            .padding(.horizontal, 40)
+
+                            Spacer()
                         }
                         .padding(.top, 60)
-                        .padding(.leading, 16)
+                        .frame(maxHeight: .infinity, alignment: .top)
 
-                        // MARK: - Posture Results Panel
-                        VStack(alignment: .leading, spacing: 8) {
-
-                            if let result = vm.shoulderDropResult {
-                                postureRow(
-                                    title: "Shoulder Drop",
-                                    value: "\(String(format: "%.2f", result.angle))°",
-                                    severity: result.severity.rawValue
-                                )
-                            }
-
-                            if let angle = vm.headTiltAngle {
-                                postureRow(
-                                    title: "Head Tilt",
-                                    value: "\(String(format: "%.2f", angle))°"
-                                )
-                            }
-
-                            if let rotation = vm.headRotation {
-                                postureRow(
-                                    title: "Head Rotation",
-                                    value: rotation.rawValue
-                                )
-                            }
-
-                            if let angle = vm.trunkLeanAngle {
-                                postureRow(
-                                    title: "Trunk Lean",
-                                    value: "\(String(format: "%.2f", angle))°"
-                                )
-                            }
-
-                            if let angle = vm.pelvicTiltAngle {
-                                postureRow(
-                                    title: "Pelvic Tilt",
-                                    value: "\(String(format: "%.2f", angle))°"
-                                )
-                            }
-
-                            if let knee = vm.kneeAlignment {
-                                postureRow(
-                                    title: "Knee Alignment",
-                                    value: knee.rawValue
-                                )
-                            }
-                        }
-                        .padding(16)
-                        .background(Color.black.opacity(0.65))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .foregroundColor(.white)
-                        .padding(.bottom, 30)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        // MARK: - RESULTS PANEL
+                        resultsPanel
+                            .padding(.bottom, 25)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                 }
                 .ignoresSafeArea()
 
             } else {
 
-                // MARK: - Camera Preview Mode
+                // MARK: - LIVE CAMERA MODE
                 CameraPreview(session: vm.getSession())
                     .ignoresSafeArea()
 
                 VStack {
                     Spacer()
-                    Button {
-                        vm.takePhoto()
-                    } label: {
+
+                    // CAPTURE BUTTON
+                    Button { vm.takePhoto() } label: {
                         Circle()
                             .fill(Color.white)
                             .frame(width: 70, height: 70)
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.black, lineWidth: 2)
-                            )
+                            .overlay(Circle().stroke(Color.black, lineWidth: 2))
                     }
                     .padding(.bottom, 30)
                 }
@@ -135,21 +101,64 @@ struct ContentView: View {
         .onDisappear { vm.stopSession() }
     }
 
-    // MARK: - Reusable Row
+
+    // MARK: - RESULTS PANEL UI
+    private var resultsPanel: some View {
+
+        VStack(alignment: .leading, spacing: 8) {
+
+            if let s = vm.shoulderDropResult {
+                postureRow(title: "Shoulder Drop",
+                           value: "\(String(format: "%.2f", s.angle))°",
+                           severity: s.severity.rawValue)
+            }
+
+            if let t = vm.trunkLeanAngle {
+                postureRow(title: "Trunk Lean",
+                           value: "\(String(format: "%.2f", t))°")
+            }
+
+            if let p = vm.pelvicTiltAngle {
+                postureRow(title: "Pelvic Tilt",
+                           value: "\(String(format: "%.2f", p))°")
+            }
+
+            if let k = vm.kneeAlignment {
+                postureRow(title: "Knee Alignment",
+                           value: k.rawValue)
+            }
+
+            // MARK: - ANTERIOR ONLY METRICS
+            if vm.orientation == .anterior {
+
+                if let ht = vm.headTiltAngle {
+                    postureRow(title: "Head Tilt",
+                               value: "\(String(format: "%.2f", ht))°")
+                }
+
+                if let hr = vm.headRotation {
+                    postureRow(title: "Head Rotation",
+                               value: hr.rawValue)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color.black.opacity(0.65))
+        .foregroundColor(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    // MARK: - Single Row Builder
     private func postureRow(
         title: String,
         value: String,
         severity: String? = nil
     ) -> some View {
         HStack {
-            Text(title)
-                .font(.subheadline)
-                .bold()
+            Text(title).bold()
             Spacer()
             Text(value)
-            if let severity {
-                Text("• \(severity)")
-            }
+            if let s = severity { Text("• \(s)") }
         }
     }
 }
