@@ -10,37 +10,62 @@ import SwiftUI
 struct JointHandle: View {
 
     @Binding var joint: JointPoint
-    let imageRect: CGRect
+    let imageSize: CGSize
+    let viewSize: CGSize
 
     var body: some View {
 
-        let viewPoint = CGPoint(
-            x: imageRect.minX + joint.point.x * imageRect.width,
-            y: imageRect.minY + joint.point.y * imageRect.height
+        let rect = aspectFitRect(imageSize: imageSize, viewSize: viewSize)
+
+        let actualPosition = CGPoint(
+            x: rect.minX + joint.point.x * rect.width,
+            y: rect.minY + joint.point.y * rect.height
         )
 
         Circle()
             .fill(Color.cyan)
-            .frame(width: 16, height: 16)
-            .position(viewPoint)
+            .frame(width: 18, height: 18)
+            .position(actualPosition)
             .gesture(
                 DragGesture()
-                    .onChanged { value in
-                        updateJoint(from: value.location)
+                    .onChanged { gesture in
+
+                        // Convert screen drag → normalized position
+                        let newX = (gesture.location.x - rect.minX) / rect.width
+                        let newY = (gesture.location.y - rect.minY) / rect.height
+
+                        joint.point = CGPoint(
+                            x: min(max(newX, 0), 1),
+                            y: min(max(newY, 0), 1)
+                        )
                     }
             )
     }
 
-    private func updateJoint(from location: CGPoint) {
+    // MARK: - AspectFit
+    private func aspectFitRect(imageSize: CGSize, viewSize: CGSize) -> CGRect {
 
-        let clampedX =
-            min(max(location.x, imageRect.minX), imageRect.maxX)
-        let clampedY =
-            min(max(location.y, imageRect.minY), imageRect.maxY)
+        let imageAspect = imageSize.width / imageSize.height
+        let viewAspect = viewSize.width / viewSize.height
 
-        joint.point = CGPoint(
-            x: (clampedX - imageRect.minX) / imageRect.width,
-            y: (clampedY - imageRect.minY) / imageRect.height
-        )
+        if imageAspect > viewAspect {
+            let scale = viewSize.width / imageSize.width
+            let h = imageSize.height * scale
+            return CGRect(
+                x: 0,
+                y: (viewSize.height - h) / 2,
+                width: viewSize.width,
+                height: h
+            )
+        } else {
+            let scale = viewSize.height / imageSize.height
+            let w = imageSize.width * scale
+            return CGRect(
+                x: (viewSize.width - w) / 2,
+                y: 0,
+                width: w,
+                height: viewSize.height
+            )
+        }
     }
 }

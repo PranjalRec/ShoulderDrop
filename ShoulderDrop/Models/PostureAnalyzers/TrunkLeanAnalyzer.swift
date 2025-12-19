@@ -5,10 +5,6 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
-//
-//  TrunkLeanAnalyzer.swift
-//  ShoulderDrop
-//
 
 import CoreGraphics
 

@@ -5,16 +5,10 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
-//
-//  PelvicTiltAnalyzer.swift
-//  ShoulderDrop
-//
-
 import CoreGraphics
 
 enum PelvicTiltAnalyzer {
 
-    // Returns pelvic tilt angle in degrees (0 degree = level pelvis)
     static func analyze(
         points: [JointPoint.JointType: CGPoint]
     ) -> Double? {
@@ -27,8 +21,14 @@ enum PelvicTiltAnalyzer {
         let dx = Double(right.x - left.x)
         let dy = Double(right.y - left.y)
 
-        let rawAngle = atan2(dy, dx) * 180 / .pi
-        let angle = abs(90 - abs(rawAngle))
+        // Raw slope angle in degrees
+        var rawAngle = atan2(dy, dx) * 180 / .pi
+
+        // Make positive
+        rawAngle = abs(rawAngle)
+
+        // Normalize to 0 – 90 degrees range
+        let angle = rawAngle > 90 ? 180 - rawAngle : rawAngle
 
         return angle
     }

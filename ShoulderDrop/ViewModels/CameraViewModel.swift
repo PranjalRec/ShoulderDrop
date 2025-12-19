@@ -5,11 +5,6 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
-//
-//  CameraViewModel.swift
-//  ShoulderDrop
-//
-
 import Foundation
 import AVFoundation
 import UIKit

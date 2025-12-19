@@ -7,6 +7,11 @@
 
 import CoreGraphics
 
+enum HeadRotationDirection: String {
+    case left = "Left"
+    case right = "Right"
+    case neutral = "Neutral"
+}
 
 enum HeadRotationAnalyzer {
 

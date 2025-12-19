@@ -5,7 +5,6 @@
 //  Created by Akash Yadav on 18/12/25.
 //
 
-
 import SwiftUI
 
 struct EditableSkeletonOverlay: View {
@@ -17,20 +16,18 @@ struct EditableSkeletonOverlay: View {
     let shoulderResult: ShoulderDropResult?
 
     var body: some View {
-        let rect = aspectFitRect(
-            imageSize: imageSize,
-            viewSize: viewSize
-        )
+
+        let rect = aspectFitRect(imageSize: imageSize, viewSize: viewSize)
 
         ZStack {
 
-            // MARK: - Skeleton Lines
-            Canvas { context, _ in
+            // MARK: - Draw Skeleton
+            Canvas { ctx, _ in
 
-                func map(_ joint: JointPoint) -> CGPoint {
+                func map(_ jp: JointPoint) -> CGPoint {
                     CGPoint(
-                        x: rect.minX + joint.point.x * rect.width,
-                        y: rect.minY + joint.point.y * rect.height
+                        x: rect.minX + jp.point.x * rect.width,
+                        y: rect.minY + jp.point.y * rect.height
                     )
                 }
 
@@ -53,52 +50,49 @@ struct EditableSkeletonOverlay: View {
                 ]
 
                 for (a, b) in connections {
-                    if let j1 = joints.first(where: { $0.type == a }),
-                       let j2 = joints.first(where: { $0.type == b }) {
+                    if let p1 = joints.first(where: { $0.type == a }),
+                       let p2 = joints.first(where: { $0.type == b }) {
 
                         var path = Path()
-                        path.move(to: map(j1))
-                        path.addLine(to: map(j2))
-                        context.stroke(path, with: .color(.white), lineWidth: 2)
+                        path.move(to: map(p1))
+                        path.addLine(to: map(p2))
+                        ctx.stroke(path, with: .color(.white), lineWidth: 2)
                     }
                 }
             }
 
-            // MARK: - Draggable Handles
+            // MARK: - Draggable Joints
             ForEach($joints) { $joint in
                 JointHandle(
                     joint: $joint,
-                    imageRect: rect
+                    imageSize: imageSize,
+                    viewSize: viewSize
                 )
             }
         }
     }
 
-    // MARK: - Aspect Fit Rect
-    private func aspectFitRect(
-        imageSize: CGSize,
-        viewSize: CGSize
-    ) -> CGRect {
+    private func aspectFitRect(imageSize: CGSize, viewSize: CGSize) -> CGRect {
 
         let imageAspect = imageSize.width / imageSize.height
         let viewAspect = viewSize.width / viewSize.height
 
         if imageAspect > viewAspect {
             let scale = viewSize.width / imageSize.width
-            let height = imageSize.height * scale
+            let h = imageSize.height * scale
             return CGRect(
                 x: 0,
-                y: (viewSize.height - height) / 2,
+                y: (viewSize.height - h) / 2,
                 width: viewSize.width,
-                height: height
+                height: h
             )
         } else {
             let scale = viewSize.height / imageSize.height
-            let width = imageSize.width * scale
+            let w = imageSize.width * scale
             return CGRect(
-                x: (viewSize.width - width) / 2,
+                x: (viewSize.width - w) / 2,
                 y: 0,
-                width: width,
+                width: w,
                 height: viewSize.height
             )
         }

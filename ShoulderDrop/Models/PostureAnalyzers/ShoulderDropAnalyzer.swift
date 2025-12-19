@@ -14,7 +14,7 @@ enum ShoulderDropSeverity: String {
 }
 
 struct ShoulderDropResult {
-    let angle: Double
+    let angle: Double       // 0 – 90 degrees
     let severity: ShoulderDropSeverity
 }
 
@@ -32,9 +32,16 @@ enum ShoulderDropAnalyzer {
         let dx = Double(right.x - left.x)
         let dy = Double(right.y - left.y)
 
-        let rawAngle = atan2(dy, dx) * 180 / .pi
-        let angle = abs(90 - abs(rawAngle))   
+        // Angle of the shoulder line
+        var rawAngle = atan2(dy, dx) * 180 / .pi
 
+        // Convert negative angle to positive
+        rawAngle = abs(rawAngle)
+
+        // Normalize: keep angle between 0 and 90 degrees
+        let angle = rawAngle > 90 ? 180 - rawAngle : rawAngle
+
+        // Severity thresholds
         let severity: ShoulderDropSeverity
         switch angle {
         case 0...2: severity = .normal
@@ -44,5 +51,4 @@ enum ShoulderDropAnalyzer {
 
         return ShoulderDropResult(angle: angle, severity: severity)
     }
-
 }

@@ -21,6 +21,15 @@ enum HeadTiltAnalyzer {
         let dx = Double(right.x - left.x)
         let dy = Double(right.y - left.y)
 
-        return abs(atan2(dy, dx) * 180 / .pi)
+        // Raw slope angle
+        var rawAngle = atan2(dy, dx) * 180 / .pi
+
+        // Make angle positive
+        rawAngle = abs(rawAngle)
+
+        // Normalize 0 degree – 90 Degree
+        let angle = rawAngle > 90 ? 180 - rawAngle : rawAngle
+
+        return angle
     }
 }
