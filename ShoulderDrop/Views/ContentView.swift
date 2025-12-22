@@ -5,6 +5,7 @@
 //  Created by Akash Yadav on 17/12/25.
 //
 
+
 import SwiftUI
 
 struct ContentView: View {
@@ -12,32 +13,45 @@ struct ContentView: View {
     @StateObject private var vm = CameraViewModel()
 
     var body: some View {
+
         ZStack {
 
-            // MARK: - IMAGE CAPTURED STATE
+            // MARK: - IMAGE CAPTURED MODE
             if let image = vm.capturedImage {
 
                 GeometryReader { geo in
                     ZStack {
 
-                        // MARK: - Display Captured Image
+                        // Display captured image
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: geo.size.width, height: geo.size.height)
+                            .frame(width: geo.size.width,
+                                   height: geo.size.height)
+
+                            // MARK: - USE DIFFERENT OVERLAY FOR LATERAL VIEW
                             .overlay(
-                                EditableSkeletonOverlay(
-                                    joints: $vm.joints,
-                                    imageSize: image.size,
-                                    viewSize: geo.size,
-                                    shoulderResult: vm.shoulderDropResult
-                                )
+                                Group {
+                                    if vm.orientation == .lateral {
+                                        LateralSkeletonOverlay(
+                                            joints: $vm.joints,
+                                            imageSize: image.size,
+                                            viewSize: geo.size
+                                        )
+                                    } else {
+                                        EditableSkeletonOverlay(
+                                            joints: $vm.joints,
+                                            imageSize: image.size,
+                                            viewSize: geo.size,
+                                            shoulderResult: vm.shoulderDropResult
+                                        )
+                                    }
+                                }
                             )
 
-                        // MARK: - TOP BAR (Back button + View Picker)
+                        // MARK: - TOP BAR (BACK + PICKER)
                         VStack(spacing: 12) {
 
-                            // BACK BUTTON
                             HStack {
                                 Button {
                                     vm.resetCapture()
@@ -53,13 +67,14 @@ struct ContentView: View {
                             }
                             .padding(.horizontal)
 
-                            // VIEW PICKER (Front / Back)
+                            // View Picker
                             Picker("View", selection: Binding(
                                 get: { vm.orientation },
                                 set: { vm.switchOrientation(to: $0) }
                             )) {
-                                Text("Front View").tag(CameraViewModel.ViewOrientation.anterior)
-                                Text("Back View").tag(CameraViewModel.ViewOrientation.posterior)
+                                Text("Front").tag(CameraViewModel.ViewOrientation.anterior)
+                                Text("Back").tag(CameraViewModel.ViewOrientation.posterior)
+                                Text("Side").tag(CameraViewModel.ViewOrientation.lateral)
                             }
                             .pickerStyle(.segmented)
                             .padding(.horizontal, 40)
@@ -67,7 +82,6 @@ struct ContentView: View {
                             Spacer()
                         }
                         .padding(.top, 60)
-                        .frame(maxHeight: .infinity, alignment: .top)
 
                         // MARK: - RESULTS PANEL
                         resultsPanel
@@ -85,8 +99,6 @@ struct ContentView: View {
 
                 VStack {
                     Spacer()
-
-                    // CAPTURE BUTTON
                     Button { vm.takePhoto() } label: {
                         Circle()
                             .fill(Color.white)
@@ -102,43 +114,58 @@ struct ContentView: View {
     }
 
 
-    // MARK: - RESULTS PANEL UI
+    // MARK: - RESULTS PANEL
     private var resultsPanel: some View {
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
 
-            if let s = vm.shoulderDropResult {
-                postureRow(title: "Shoulder Drop",
-                           value: "\(String(format: "%.2f", s.angle))°",
-                           severity: s.severity.rawValue)
-            }
+            
+            // FRONT / BACK MODE
+            if vm.orientation != .lateral {
 
-            if let t = vm.trunkLeanAngle {
-                postureRow(title: "Trunk Lean",
-                           value: "\(String(format: "%.2f", t))°")
-            }
-
-            if let p = vm.pelvicTiltAngle {
-                postureRow(title: "Pelvic Tilt",
-                           value: "\(String(format: "%.2f", p))°")
-            }
-
-            if let k = vm.kneeAlignment {
-                postureRow(title: "Knee Alignment",
-                           value: k.rawValue)
-            }
-
-            // MARK: - ANTERIOR ONLY METRICS
-            if vm.orientation == .anterior {
-
-                if let ht = vm.headTiltAngle {
-                    postureRow(title: "Head Tilt",
-                               value: "\(String(format: "%.2f", ht))°")
+                if let s = vm.shoulderDropResult {
+                    postureRow(title: "Shoulder Drop",
+                               value: "\(String(format: "%.2f", s.angle))°",
+                               severity: s.severity.rawValue)
                 }
 
-                if let hr = vm.headRotation {
-                    postureRow(title: "Head Rotation",
-                               value: hr.rawValue)
+                if let t = vm.trunkLeanAngle {
+                    postureRow(title: "Trunk Lean",
+                               value: "\(String(format: "%.2f", t))°")
+                }
+
+                if let p = vm.pelvicTiltAngle {
+                    postureRow(title: "Pelvic Tilt",
+                               value: "\(String(format: "%.2f", p))°")
+                }
+
+                if let k = vm.kneeAlignment {
+                    postureRow(title: "Knee Alignment",
+                               value: k.rawValue)
+                }
+
+                if vm.orientation == .anterior {
+                    if let ht = vm.headTiltAngle {
+                        postureRow(title: "Head Tilt",
+                                   value: "\(String(format: "%.2f", ht))°")
+                    }
+
+                    if let hr = vm.headRotation {
+                        postureRow(title: "Head Rotation",
+                                   value: hr.rawValue)
+                    }
+                }
+            }
+            // LATERAL MODE
+            if vm.orientation == .lateral {
+
+                ForEach(LateralMetric.allCases, id: \.self) { metric in
+                    if let value = vm.lateralResults[metric] {
+                        postureRow(
+                            title: metric.rawValue,
+                            value: "\(String(format: "%.2f", value))°"
+                        )
+                    }
                 }
             }
         }
@@ -148,7 +175,7 @@ struct ContentView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: - Single Row Builder
+    // MARK: - SINGLE ROW
     private func postureRow(
         title: String,
         value: String,

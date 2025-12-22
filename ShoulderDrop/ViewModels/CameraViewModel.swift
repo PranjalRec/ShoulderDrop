@@ -6,6 +6,7 @@
 //
 
 
+
 import Foundation
 import AVFoundation
 import UIKit
@@ -16,18 +17,19 @@ import MLKitVision
 @MainActor
 final class CameraViewModel: ObservableObject {
 
-    // MARK: - View Orientation (Front / Back)
+    // MARK: - VIEW ORIENTATION
     enum ViewOrientation: String {
-        case anterior   // Front view
-        case posterior  // Back view
+        case anterior      // front
+        case posterior     // back
+        case lateral       // side
     }
 
-    // MARK: - Published State (UI Reactive)
-    @Published var orientation: ViewOrientation = .anterior       // Current selected view
-    @Published var capturedImage: UIImage?                        // Photo to analyze
-    @Published var joints: [JointPoint] = []                      // Editable joints
+    // MARK: - PUBLISHED UI STATE
+    @Published var orientation: ViewOrientation = .anterior
+    @Published var capturedImage: UIImage?
+    @Published var joints: [JointPoint] = []
 
-    // MARK: - Published Analysis Results
+    // MARK: - REGULAR (FRONT/BACK) METRICS
     @Published var shoulderDropResult: ShoulderDropResult?
     @Published var headTiltAngle: Double?
     @Published var headRotation: HeadRotationDirection?
@@ -35,18 +37,20 @@ final class CameraViewModel: ObservableObject {
     @Published var pelvicTiltAngle: Double?
     @Published var kneeAlignment: KneeAlignment?
 
-    // MARK: - Private Services
+    // MARK: - LATERAL METRICS
+    @Published var lateralResults: [LateralMetric: Double] = [:]
+
+    // MARK: - SERVICES
     private let cameraManager = CameraManager()
     private let poseDetector = PoseDetectionModel()
     private var cancellables = Set<AnyCancellable>()
 
-    // MARK: - Init
+    // MARK: - INIT
     init() {
         cameraManager.delegate = self
         cameraManager.configure()
 
-        // MARK: (CRITICAL)
-        // Recalculate results whenever user moves a joint
+        // Auto recalc posture when joints move manually
         $joints
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -55,32 +59,36 @@ final class CameraViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
-    // MARK: - Camera Controls
+    // MARK: - CAMERA CONTROLS
     func startSession() { cameraManager.start() }
     func stopSession() { cameraManager.stop() }
     func getSession() -> AVCaptureSession { cameraManager.getSession() }
     func takePhoto() { cameraManager.takePhoto() }
 
-    // MARK: - Reset (When pressing BACK Arrow)
+    // MARK: - RESET
     func resetCapture() {
         capturedImage = nil
         joints = []
+
+        // front/back
         shoulderDropResult = nil
         headTiltAngle = nil
         headRotation = nil
         trunkLeanAngle = nil
         pelvicTiltAngle = nil
         kneeAlignment = nil
+
+        // lateral
+        lateralResults = [:]
     }
 
-    // MARK: - View Orientation Switch
-    // IMPORTANT: Do not reset analysis when switching.
+    // MARK: - SWITCH ORIENTATION (NO DATA RESET)
     func switchOrientation(to new: ViewOrientation) {
         orientation = new
-        // No resets here. Switching Front ↔ Back should NOT remove results.
+        recalculatePosture()
     }
 
-    // MARK: - MLKit Landmark → JointType Mapping
+    // MARK: - MLKIT → JointType MAPPER
     private func mapMLKitType(_ type: PoseLandmarkType) -> JointPoint.JointType? {
         switch type {
         case .nose: return .nose
@@ -103,66 +111,95 @@ final class CameraViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Recalculate Posture (When joints update)
+    // MARK: - RECALCULATE POSTURE (CORE)
     private func recalculatePosture() {
 
         guard !joints.isEmpty else { return }
 
-        // Map normalized joint positions
         let map = Dictionary(uniqueKeysWithValues: joints.map { ($0.type, $0.point) })
+        // FRONT / BACK MODE
+        if orientation == .anterior || orientation == .posterior {
 
-        // Always computed metrics (front + back)
-        shoulderDropResult = ShoulderDropAnalyzer.analyze(points: map)
-        trunkLeanAngle = TrunkLeanAnalyzer.analyze(points: map)
-        pelvicTiltAngle = PelvicTiltAnalyzer.analyze(points: map)
+            // Shoulder drop
+            shoulderDropResult = ShoulderDropAnalyzer.analyze(points: map)
+            
+            // Trunk lean
+            trunkLeanAngle = TrunkLeanAnalyzer.analyze(points: map)
+            
+            // Pelvic tilt
+            pelvicTiltAngle = PelvicTiltAnalyzer.analyze(points: map)
 
-        // Knee alignment (left side only)
-        if let hip = map[.leftHip],
-           let knee = map[.leftKnee],
-           let ankle = map[.leftAnkle] {
+            // Knee (front view uses L/R same)
+            if let hip = map[.leftHip],
+               let knee = map[.leftKnee],
+               let ankle = map[.leftAnkle] {
+                kneeAlignment = KneeAlignmentAnalyzer.analyze(
+                    hip: hip, knee: knee, ankle: ankle
+                )
+            }
 
-            kneeAlignment = KneeAlignmentAnalyzer.analyze(
-                hip: hip,
-                knee: knee,
-                ankle: ankle
-            )
+            // Only anterior shows head tilt/rotation
+            if orientation == .anterior {
+                headTiltAngle = HeadTiltAnalyzer.analyze(points: map)
+                headRotation = HeadRotationAnalyzer.analyze(points: map)
+            } else {
+                headTiltAngle = nil
+                headRotation = nil
+            }
+
+            // Lateral metrics cleared
+            lateralResults = [:]
+            return
         }
+        // LATERAL MODE
 
-        // MARK: - Show these ONLY in anterior view
-        if orientation == .anterior {
-            headTiltAngle = HeadTiltAnalyzer.analyze(points: map)
-            headRotation = HeadRotationAnalyzer.analyze(points: map)
-        } else {
+        if orientation == .lateral {
+
+            // hide front/back metrics
+            shoulderDropResult = nil
             headTiltAngle = nil
             headRotation = nil
+            kneeAlignment = nil
+            trunkLeanAngle = nil
+            pelvicTiltAngle = nil
+
+            // compute lateral using matrix
+            lateralResults = LateralMatrix.analyze(joints: map)
         }
     }
 }
 
-
+// MARK: - CAMERA DELEGATE
 // MARK: - CameraManagerDelegate
 extension CameraViewModel: CameraManagerDelegate {
 
-    // MARK: - Handle Captured Photo
     func didCapturePhoto(_ image: UIImage) {
 
-        let normalizedImage = image.normalizedUpOrientation()
-        self.capturedImage = normalizedImage
+        let normalized = image.normalizedUpOrientation()
+        self.capturedImage = normalized
 
-        // Run MLKit pose detection
-        poseDetector.detectPose(from: normalizedImage) { landmarks in
+        poseDetector.detectPose(from: normalized) { landmarks in
 
+            // Convert MLKit → JointPoint array
             self.joints = landmarks.compactMap { key, value in
                 guard let jointType = self.mapMLKitType(key) else { return nil }
 
                 return JointPoint(
                     type: jointType,
                     point: CGPoint(
-                        x: value.position.x / normalizedImage.size.width,
-                        y: value.position.y / normalizedImage.size.height
+                        x: value.position.x / normalized.size.width,
+                        y: value.position.y / normalized.size.height
                     )
                 )
             }
+            // MARK: - AUTO ORIENTATION DETECTION
+            let map = Dictionary(uniqueKeysWithValues: self.joints.map { ($0.type, $0.point) })
+
+            let detectedOrientation = AutoOrientation.detect(points: map)
+            self.orientation = detectedOrientation
+
+            // MARK: - TRIGGER ANALYSIS
+            self.recalculatePosture()
         }
     }
 }
